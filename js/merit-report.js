@@ -299,4 +299,5 @@ $('clearScreenshots').addEventListener('click', () => {
   for (const e of entries) URL.revokeObjectURL(e.url);
   entries = []; loadedImages.clear(); invalidate(); renderEntries(); updateSummary(); schedulePreview(); setBusy(false); message('Semua screenshot dihapus.');
 });
-setBusy(false); updateSummary();
+form.querySelectorAll('fieldset').forEach(fieldset => { fieldset.disabled = false; });
+setBusy(false); updateSummary(); message('Tambahkan screenshot untuk mulai.');

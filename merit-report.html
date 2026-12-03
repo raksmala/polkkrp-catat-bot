@@ -18,7 +18,7 @@
       <h1 id="reportHeading">Laporan Merit</h1>
       <p class="intro">Gabungkan bukti screenshot menjadi laporan Word dan PDF, dikelompokkan berdasarkan tanggal.</p>
       <form id="reportForm">
-        <fieldset><legend>Identitas laporan</legend>
+        <fieldset disabled><legend>Identitas laporan</legend>
           <label for="reportTitle">Judul laporan</label><input id="reportTitle" name="title" value="LAPORAN KINERJA SEKRETARIS" required maxlength="160">
           <label for="reportTask">Nama tugas merit</label><input id="reportTask" name="task" placeholder="Contoh: PEMBUATAN AKUN COS" required maxlength="240">
           <div class="identity-row">
@@ -28,21 +28,21 @@
           <label for="expectedCount">Target jumlah data <span>(opsional)</span></label><input id="expectedCount" name="expected" type="number" min="1" max="10000" step="1" placeholder="Contoh: 10 atau 30" aria-describedby="countHelp">
           <p id="countHelp" class="help">Satu screenshot bisa memuat beberapa data. Isi jumlah data di setiap screenshot jika memakai target.</p>
         </fieldset>
-        <fieldset><legend>Bukti screenshot</legend>
+        <fieldset disabled><legend>Bukti screenshot</legend>
           <label for="screenshots">Tambahkan screenshot</label><input id="screenshots" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="uploadHelp">
           <p id="uploadHelp" class="help">PNG, JPG, atau WebP. Bisa ditambah bertahap. Screenshot tetap di perangkat Anda.</p>
           <p class="help">Laporan selalu dikelompokkan menurut tanggal. Naik/Turun mengatur urutan bukti pada tanggal yang sama.</p>
           <label class="check-row"><input id="autoRead" type="checkbox" checked> Baca tanggal screenshot setelah ditambahkan</label>
           <details class="date-rules"><summary>Aturan tanggal</summary><p>Tanggal yang tertulis di screenshot didahulukan. Jika hanya jam, gunakan tanggal nama file. Jika “Yesterday” atau “Kemarin”, gunakan tanggal nama file dikurangi satu hari. Periksa hasil pembacaan sebelum mengunduh.</p></details>
           <div class="toolbar"><button type="button" id="readDates">Baca ulang tanggal</button><button type="button" id="sortDates">Urutkan tanggal</button><button type="button" id="clearScreenshots">Hapus semua</button></div>
-          <p id="workStatus" role="status" aria-live="polite"></p>
+          <p id="workStatus" role="status" aria-live="polite">Menyiapkan alat laporan...</p>
           <div id="screenshotList"><p class="empty">Belum ada screenshot. Pilih file untuk mulai menyusun laporan.</p></div>
         </fieldset>
         <div class="export-panel">
           <p id="reportSummary">0 screenshot</p>
           <label class="check-row"><input id="reviewed" type="checkbox"> Tanggal, urutan, dan isi screenshot sudah saya periksa</label>
           <p id="exportError" role="alert"></p>
-          <div class="export-buttons"><button type="submit" id="downloadDocx" class="primary" data-format="docx">Unduh DOCX</button><button type="submit" id="downloadPdf" class="primary" data-format="pdf">Unduh PDF</button></div>
+          <div class="export-buttons"><button type="submit" id="downloadDocx" disabled class="primary" data-format="docx">Unduh DOCX</button><button type="submit" id="downloadPdf" disabled class="primary" data-format="pdf">Unduh PDF</button></div>
         </div>
       </form>
     </section>
