@@ -10,6 +10,8 @@ let previewRevision = 0;
 let fontsPromise;
 let ocrScriptPromise;
 const loadedImages = new Map();
+const MAX_REPORT_BYTES = 1000000;
+const EXPORT_PROFILES = [null, { dpi: 160, quality: .85 }, { dpi: 130, quality: .75 }, { dpi: 110, quality: .65 }, { dpi: 96, quality: .55 }];
 
 function message(text) { $('workStatus').textContent = text; }
 function invalidate() { $('reviewed').checked = false; $('exportError').textContent = ''; }
@@ -50,8 +52,9 @@ function renderEntries() {
     const date = element('input'); date.id = `date-${entry.id}`; date.type = 'date'; date.value = entry.date; date.required = true;
     date.addEventListener('input', () => { entry.date = date.value; entry.manual = true; invalidate(); updateSummary(); schedulePreview(); });
     const count = element('input'); count.id = `count-${entry.id}`; count.type = 'number'; count.min = '1'; count.step = '1'; count.max = '10000'; count.placeholder = 'Jumlah baris/data'; count.value = entry.count ?? '';
+    count.required = $('strictCount').checked;
     count.addEventListener('input', () => { entry.count = count.value ? Number(count.value) : null; invalidate(); updateSummary(); });
-    row.append(field('Tanggal laporan', date), field('Jumlah data (opsional)', count)); card.append(row);
+    row.append(field('Tanggal laporan', date), field(count.required ? 'Jumlah data (wajib untuk validasi)' : 'Jumlah data (opsional)', count)); card.append(row);
     card.append(element('p', 'date-note', entry.note));
     const actions = element('div', 'row-actions');
     const move = delta => {
@@ -79,6 +82,13 @@ function updateSummary() {
   const total = entries.reduce((sum, e) => sum + (e.count || 0), 0);
   const dates = new Set(entries.map(e => e.date).filter(Boolean)).size;
   const expected = form.elements.expected.value;
+  const strict = $('strictCount').checked;
+  form.elements.expected.required = strict;
+  form.querySelector('label[for="expectedCount"] span').textContent = strict ? '(wajib untuk validasi)' : '(opsional)';
+  list.querySelectorAll('.screenshot-fields input[type="number"]').forEach(input => {
+    input.required = strict;
+    input.previousElementSibling.textContent = strict ? 'Jumlah data (wajib untuk validasi)' : 'Jumlah data (opsional)';
+  });
   $('reportSummary').textContent = `${entries.length} screenshot / bagian, ${dates} tanggal${countsKnown ? `, ${total} data` : ''}${expected ? ` / target ${expected} data` : ''}`;
   $('readDates').disabled = busy || !entries.length;
   $('sortDates').disabled = busy || !entries.length;
@@ -144,6 +154,20 @@ async function pngData(entry) {
   canvas.getContext('2d').drawImage(img, 0, 0);
   return new Uint8Array(await (await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Gambar gagal disiapkan.')), 'image/png'))).arrayBuffer());
 }
+async function exportImages(pages, profile) {
+  const images = new Map();
+  for (const item of pages.flat()) {
+    if (item.type !== 'image' || images.has(item.entry.id)) continue;
+    if (!profile) { images.set(item.entry.id, { type: 'png', data: await pngData(item.entry) }); continue; }
+    const img = await imageFor(item.entry);
+    const scale = Math.min(1, item.width * profile.dpi / 72 / img.width);
+    const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = 'white'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Kompresi gambar gagal.')), 'image/jpeg', profile.quality));
+    images.set(item.entry.id, { type: 'jpg', data: new Uint8Array(await blob.arrayBuffer()) });
+  }
+  return images;
+}
 
 async function addFiles(files) {
   if (busy || !files.length) return;
@@ -154,7 +178,7 @@ async function addFiles(files) {
       try { const entry = await makeEntry(file, file.name); entries.push(entry); added.push(entry); }
       catch (error) { errors.push(error.message); }
     }
-    renderEntries(); schedulePreview();
+    renderEntries(); updateSummary(); schedulePreview();
     if (added.length && $('autoRead').checked) await recognizeDates(added);
     else message(`${added.length} screenshot ditambahkan. Periksa tanggal laporan.`);
     if (errors.length) message(errors.join(' '));
@@ -188,9 +212,15 @@ function loadOcrScript() {
   return ocrScriptPromise;
 }
 async function recognizeDates(targets) {
+  if (!targets.length) { message('Tidak ada tanggal otomatis yang perlu dibaca ulang.'); return; }
+  $('ocrLoading').hidden = false;
+  $('screenshotList').setAttribute('aria-busy', 'true');
+  $('ocrProgress').removeAttribute('value');
+  $('ocrStage').textContent = 'Menyiapkan OCR...';
   let worker;
   let starting;
   let rejectWorker;
+  let currentIndex = 0;
   const failure = new Promise((_, reject) => { rejectWorker = reject; });
   failure.catch(() => {});
   const waitFor = async (operation, milliseconds) => {
@@ -204,9 +234,18 @@ async function recognizeDates(targets) {
   try {
     message('Menyiapkan pembaca tanggal...'); await loadOcrScript();
     const base = new URL('vendor/ocr/', document.baseURI).href;
-    starting = window.Tesseract.createWorker('eng', 1, { workerPath: `${base}worker.min.js`, workerBlobURL: false, corePath: `${base}tesseract-core-lstm.js`, langPath: base, errorHandler: error => rejectWorker(new Error(String(error))) });
+    starting = window.Tesseract.createWorker('eng', 1, { workerPath: `${base}worker.min.js`, workerBlobURL: false, corePath: `${base}tesseract-core-lstm.js`, langPath: base, errorHandler: error => rejectWorker(new Error(String(error))), logger: info => {
+      if (info.status === 'recognizing text') {
+        const progress = Math.max(0, Math.min(1, Number(info.progress) || 0));
+        $('ocrProgress').value = (currentIndex + progress) / targets.length;
+        $('ocrStage').textContent = `Membaca screenshot ${currentIndex + 1}/${targets.length} (${Math.round(progress * 100)}%)`;
+      }
+    } });
     worker = await waitFor(starting, 45000);
     for (const [index, entry] of targets.entries()) {
+      currentIndex = index;
+      $('ocrProgress').value = index / targets.length;
+      $('ocrStage').textContent = `Membaca screenshot ${index + 1}/${targets.length}...`;
       message(`Membaca tanggal ${index + 1}/${targets.length}: ${entry.name}`);
       try {
         const { data } = await waitFor(worker.recognize(entry.url), 60000); const result = inferDate(data.text, entry.name);
@@ -216,9 +255,14 @@ async function recognizeDates(targets) {
     message('Pembacaan selesai. Periksa tanggal; gunakan Bagi screenshot jika ada beberapa tanggal.');
   } catch (error) { message(`Pembacaan tanggal tidak tersedia. Tanggal nama file tetap dipakai; Anda bisa mengubahnya. ${error?.message || 'Pembaca tanggal gagal dimuat.'}`); }
   finally {
-    if (worker) await worker.terminate();
-    else if (starting) starting.then(lateWorker => lateWorker.terminate()).catch(() => {});
-    renderEntries(); updateSummary(); schedulePreview();
+    try {
+      if (worker) await worker.terminate();
+      else if (starting) starting.then(lateWorker => lateWorker.terminate()).catch(() => {});
+    } finally {
+      $('ocrLoading').hidden = true;
+      $('screenshotList').removeAttribute('aria-busy');
+      renderEntries(); updateSummary(); schedulePreview();
+    }
   }
 }
 
@@ -226,7 +270,7 @@ function saveBlob(blob, filename) {
   const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename;
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-async function exportDocx(meta, pages) {
+async function exportDocx(meta, pages, images) {
   if (!window.docx) throw new Error('Pembuat DOCX belum siap. Muat ulang halaman lalu coba lagi.');
   const { Document, Paragraph, TextRun, ImageRun, Packer, SectionType } = window.docx;
   const sections = [];
@@ -238,19 +282,20 @@ async function exportDocx(meta, pages) {
         children.push(new Paragraph({ spacing: { before, after: 0, line: Math.round(item.height * 20), lineRule: 'exact' }, children: [new TextRun({ text: item.text, font: 'Noto Sans', size: item.size * 2, bold: item.bold, color: '000000' })] }));
         cursor = item.y + item.height;
       } else {
-        children.push(new Paragraph({ style: 'Evidence', spacing: { before, after: 0, line: 20, lineRule: 'atLeast' }, children: [new ImageRun({ type: 'png', data: await pngData(item.entry), transformation: { width: item.width * 96 / 72, height: item.height * 96 / 72 }, altText: { title: item.entry.name, description: `Bukti tanggal ${dateLabel(item.entry.date)}`, name: item.entry.name } })] }));
+        const image = images.get(item.entry.id);
+        children.push(new Paragraph({ style: 'Evidence', spacing: { before, after: 0, line: 20, lineRule: 'atLeast' }, children: [new ImageRun({ type: image.type, data: image.data, transformation: { width: item.width * 96 / 72, height: item.height * 96 / 72 }, altText: { title: item.entry.name, description: `Bukti tanggal ${dateLabel(item.entry.date)}`, name: item.entry.name } })] }));
         cursor = item.y + item.height + 1;
       }
     }
     sections.push({ properties: { type: SectionType.NEXT_PAGE, page: { size: { width: 12240, height: 15840 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 } } }, children });
   }
   const doc = new Document({ title: meta.title, creator: `${meta.rank} ${meta.name}`, styles: { default: { document: { run: { font: 'Noto Sans', size: 24, color: '000000' } } }, paragraphStyles: [{ id: 'Evidence', name: 'Evidence', run: { size: 2 }, paragraph: { spacing: { before: 0, after: 0 } } }] }, sections });
-  saveBlob(await Packer.toBlob(doc), `${reportFilename(meta.title)}.docx`);
+  return Packer.toBlob(doc);
 }
-async function exportPdf(meta, pages) {
+async function exportPdf(meta, pages, sourceImages) {
   if (!window.PDFLib || !window.fontkit) throw new Error('Pembuat PDF belum siap. Muat ulang halaman lalu coba lagi.');
   const pdf = await window.PDFLib.PDFDocument.create(); pdf.registerFontkit(window.fontkit);
-  const bytes = await loadFonts(); const regular = await pdf.embedFont(bytes.regular); const bold = await pdf.embedFont(bytes.bold);
+  const bytes = await loadFonts(); const regular = await pdf.embedFont(bytes.regular, { subset: true }); const bold = await pdf.embedFont(bytes.bold, { subset: true });
   pdf.setTitle(meta.title); pdf.setAuthor(`${meta.rank} ${meta.name}`);
   const images = new Map();
   for (const items of pages) {
@@ -258,12 +303,29 @@ async function exportPdf(meta, pages) {
     for (const item of items) {
       if (item.type === 'text') page.drawText(item.text, { x: item.x, y: 792 - item.y - item.size, size: item.size, font: item.bold ? bold : regular });
       else {
-        if (!images.has(item.entry.id)) images.set(item.entry.id, await pdf.embedPng(await pngData(item.entry)));
+        if (!images.has(item.entry.id)) {
+          const image = sourceImages.get(item.entry.id);
+          images.set(item.entry.id, await (image.type === 'png' ? pdf.embedPng(image.data) : pdf.embedJpg(image.data)));
+        }
         page.drawImage(images.get(item.entry.id), { x: item.x, y: 792 - item.y - item.height, width: item.width, height: item.height });
       }
     }
   }
-  saveBlob(new Blob([await pdf.save()], { type: 'application/pdf' }), `${reportFilename(meta.title)}.pdf`);
+  return new Blob([await pdf.save()], { type: 'application/pdf' });
+}
+async function exportWithinLimit(meta, pages, format) {
+  const build = format === 'pdf' ? exportPdf : exportDocx;
+  let blob;
+  for (const [index, profile] of EXPORT_PROFILES.entries()) {
+    message(index ? `Mengompres ${format.toUpperCase()} agar di bawah 1 MB (${index}/${EXPORT_PROFILES.length - 1})...` : `Menyiapkan ${format.toUpperCase()}...`);
+    blob = await build(meta, pages, await exportImages(pages, profile));
+    if (blob.size < MAX_REPORT_BYTES) {
+      saveBlob(blob, `${reportFilename(meta.title)}.${format}`);
+      message(`Laporan selesai (${(blob.size / 1000).toFixed(0)} KB, di bawah 1 MB). File sudah diunduh.`);
+      return;
+    }
+  }
+  throw new Error(`Ukuran masih ${(blob.size / 1000000).toFixed(2)} MB setelah kompresi. Kurangi screenshot atau bagi menjadi beberapa laporan. File belum diunduh.`);
 }
 form.addEventListener('submit', async event => {
   event.preventDefault(); if (busy) return;
@@ -272,7 +334,7 @@ form.addEventListener('submit', async event => {
   if (!form.reportValidity()) return;
   if (Object.values(metadata()).some(value => !value)) { $('exportError').textContent = 'Judul, nama tugas, pangkat, dan nama wajib diisi.'; return; }
   const expected = Number(form.elements.expected.value);
-  if (expected && (!entries.every(e => Number.isInteger(e.count) && e.count > 0) || entries.reduce((n, e) => n + e.count, 0) !== expected)) {
+  if ($('strictCount').checked && (!expected || !entries.every(e => Number.isInteger(e.count) && e.count > 0) || entries.reduce((n, e) => n + e.count, 0) !== expected)) {
     $('exportError').textContent = `Isi jumlah data setiap screenshot dan pastikan totalnya tepat ${expected}.`; return;
   }
   if (!$('reviewed').checked) { $('exportError').textContent = 'Periksa tanggal, urutan, dan isi, lalu centang persetujuan pemeriksaan.'; $('reviewed').focus(); return; }
@@ -281,12 +343,12 @@ form.addEventListener('submit', async event => {
     const meta = metadata(); const pages = await pagesFor(meta, [...entries]);
     const format = event.submitter?.dataset.format || 'docx';
     message(`Menyiapkan ${format.toUpperCase()}...`);
-    await (format === 'pdf' ? exportPdf(meta, pages) : exportDocx(meta, pages)); message('Laporan selesai. File sudah diunduh.');
+    await exportWithinLimit(meta, pages, format);
   } catch (error) { $('exportError').textContent = `Laporan gagal dibuat. ${error.message}`; }
   finally { setBusy(false); updateSummary(); }
 });
 form.addEventListener('input', event => {
-  if (['title', 'task', 'rank', 'name', 'expected'].includes(event.target.name)) { invalidate(); updateSummary(); schedulePreview(); }
+  if (['title', 'task', 'rank', 'name', 'expected', 'strictCount'].includes(event.target.name)) { invalidate(); updateSummary(); schedulePreview(); }
 });
 $('screenshots').addEventListener('change', event => addFiles(event.target.files));
 $('readDates').addEventListener('click', async () => {

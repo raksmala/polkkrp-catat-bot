@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Laporan Merit | KotaKita</title>
   <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/merit-report.css">
+  <link rel="stylesheet" href="css/merit-report.css?v=20261203-2">
   <script src="vendor/docx.umd.js" defer></script>
   <script src="vendor/pdf-lib.min.js" defer></script>
   <script src="vendor/fontkit.umd.min.js" defer></script>
-  <script type="module" src="js/merit-report.js"></script>
+  <script type="module" src="js/merit-report.js?v=20261203-2"></script>
 </head>
 <body>
   <header class="report-header"><a href="index.html">KotaKita <span>Kepolisian Tools</span></a><a href="index.html">Kembali ke tools</a></header>
@@ -26,7 +26,9 @@
             <div><label for="reportName">Nama</label><input id="reportName" name="name" value="MALA MORGENSTER" required maxlength="120"></div>
           </div>
           <label for="expectedCount">Target jumlah data <span>(opsional)</span></label><input id="expectedCount" name="expected" type="number" min="1" max="10000" step="1" placeholder="Contoh: 10 atau 30" aria-describedby="countHelp">
-          <p id="countHelp" class="help">Satu screenshot bisa memuat beberapa data. Isi jumlah data di setiap screenshot jika memakai target.</p>
+          <p id="countHelp" class="help">Target dan jumlah data boleh dikosongkan. Satu screenshot bisa memuat beberapa data.</p>
+          <label class="check-row"><input id="strictCount" name="strictCount" type="checkbox"> Wajibkan jumlah data sesuai target</label>
+          <p class="help">Aktifkan hanya jika ingin ekspor diblokir saat total data belum sesuai target.</p>
         </fieldset>
         <fieldset disabled><legend>Bukti screenshot</legend>
           <label for="screenshots">Tambahkan screenshot</label><input id="screenshots" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="uploadHelp">
@@ -36,9 +38,14 @@
           <details class="date-rules"><summary>Aturan tanggal</summary><p>Tanggal yang tertulis di screenshot didahulukan. Jika hanya jam, gunakan tanggal nama file. Jika “Yesterday” atau “Kemarin”, gunakan tanggal nama file dikurangi satu hari. Periksa hasil pembacaan sebelum mengunduh.</p></details>
           <div class="toolbar"><button type="button" id="readDates">Baca ulang tanggal</button><button type="button" id="sortDates">Urutkan tanggal</button><button type="button" id="clearScreenshots">Hapus semua</button></div>
           <p id="workStatus" role="status" aria-live="polite">Menyiapkan alat laporan...</p>
+          <div id="ocrLoading" class="ocr-loading" hidden>
+            <span class="ocr-spinner" aria-hidden="true"></span>
+            <div><p id="ocrStage">Menyiapkan OCR...</p><progress id="ocrProgress" max="1" aria-label="Progres pembacaan screenshot"></progress></div>
+          </div>
           <div id="screenshotList"><p class="empty">Belum ada screenshot. Pilih file untuk mulai menyusun laporan.</p></div>
         </fieldset>
         <div class="export-panel">
+          <p class="help">Hasil DOCX dan PDF harus di bawah 1 MB. Screenshot akan dikompres bila perlu; bukti asli tetap utuh.</p>
           <p id="reportSummary">0 screenshot</p>
           <label class="check-row"><input id="reviewed" type="checkbox"> Tanggal, urutan, dan isi screenshot sudah saya periksa</label>
           <p id="exportError" role="alert"></p>
