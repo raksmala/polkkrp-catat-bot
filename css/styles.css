@@ -5,3 +5,15 @@
 @import url('./shift-logs.css');
 @import url('./preview.css');
 @import url('./responsive.css');
+
+.report-nav-link {
+  display: block;
+  padding: 10px 12px;
+  min-height: 48px;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+}
+.report-nav-link span { display: block; color: var(--text-muted); font-size: 14px; font-weight: 400; }
+.report-nav-link:hover { background: var(--surface-muted); }

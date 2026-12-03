@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laporan Merit | KotaKita</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/merit-report.css">
+  <script src="vendor/docx.umd.js" defer></script>
+  <script src="vendor/pdf-lib.min.js" defer></script>
+  <script src="vendor/fontkit.umd.min.js" defer></script>
+  <script type="module" src="js/merit-report.js"></script>
+</head>
+<body>
+  <header class="report-header"><a href="index.html">KotaKita <span>Kepolisian Tools</span></a><a href="index.html">Kembali ke tools</a></header>
+  <main class="report-workspace">
+    <section class="report-editor" aria-labelledby="reportHeading">
+      <h1 id="reportHeading">Laporan Merit</h1>
+      <p class="intro">Gabungkan bukti screenshot menjadi laporan Word dan PDF, dikelompokkan berdasarkan tanggal.</p>
+      <form id="reportForm">
+        <fieldset><legend>Identitas laporan</legend>
+          <label for="reportTitle">Judul laporan</label><input id="reportTitle" name="title" value="LAPORAN KINERJA SEKRETARIS" required maxlength="160">
+          <label for="reportTask">Nama tugas merit</label><input id="reportTask" name="task" placeholder="Contoh: PEMBUATAN AKUN COS" required maxlength="240">
+          <div class="identity-row">
+            <div><label for="reportRank">Pangkat</label><input id="reportRank" name="rank" value="ASERKA" required maxlength="40"></div>
+            <div><label for="reportName">Nama</label><input id="reportName" name="name" value="MALA MORGENSTER" required maxlength="120"></div>
+          </div>
+          <label for="expectedCount">Target jumlah data <span>(opsional)</span></label><input id="expectedCount" name="expected" type="number" min="1" max="10000" step="1" placeholder="Contoh: 10 atau 30" aria-describedby="countHelp">
+          <p id="countHelp" class="help">Satu screenshot bisa memuat beberapa data. Isi jumlah data di setiap screenshot jika memakai target.</p>
+        </fieldset>
+        <fieldset><legend>Bukti screenshot</legend>
+          <label for="screenshots">Tambahkan screenshot</label><input id="screenshots" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="uploadHelp">
+          <p id="uploadHelp" class="help">PNG, JPG, atau WebP. Bisa ditambah bertahap. Screenshot tetap di perangkat Anda.</p>
+          <p class="help">Laporan selalu dikelompokkan menurut tanggal. Naik/Turun mengatur urutan bukti pada tanggal yang sama.</p>
+          <label class="check-row"><input id="autoRead" type="checkbox" checked> Baca tanggal screenshot setelah ditambahkan</label>
+          <details class="date-rules"><summary>Aturan tanggal</summary><p>Tanggal yang tertulis di screenshot didahulukan. Jika hanya jam, gunakan tanggal nama file. Jika “Yesterday” atau “Kemarin”, gunakan tanggal nama file dikurangi satu hari. Periksa hasil pembacaan sebelum mengunduh.</p></details>
+          <div class="toolbar"><button type="button" id="readDates">Baca ulang tanggal</button><button type="button" id="sortDates">Urutkan tanggal</button><button type="button" id="clearScreenshots">Hapus semua</button></div>
+          <p id="workStatus" role="status" aria-live="polite"></p>
+          <div id="screenshotList"><p class="empty">Belum ada screenshot. Pilih file untuk mulai menyusun laporan.</p></div>
+        </fieldset>
+        <div class="export-panel">
+          <p id="reportSummary">0 screenshot</p>
+          <label class="check-row"><input id="reviewed" type="checkbox"> Tanggal, urutan, dan isi screenshot sudah saya periksa</label>
+          <p id="exportError" role="alert"></p>
+          <div class="export-buttons"><button type="submit" id="downloadDocx" class="primary" data-format="docx">Unduh DOCX</button><button type="submit" id="downloadPdf" class="primary" data-format="pdf">Unduh PDF</button></div>
+        </div>
+      </form>
+    </section>
+    <section class="report-preview" aria-labelledby="previewHeading"><div class="preview-heading"><h2 id="previewHeading">Preview laporan</h2><span>Letter, margin 1 inci</span></div><div id="reportPages"><p class="empty">Preview muncul setelah screenshot ditambahkan.</p></div></section>
+  </main>
+</body>
+</html>
